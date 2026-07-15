@@ -107,5 +107,19 @@ namespace HttpClientLibrary.Tests
             Assert.That(auth.CustomHeaders["X-Custom-1"], Is.EqualTo("Value1"));
             Assert.That(auth.CustomHeaders["X-Custom-2"], Is.EqualTo("Value2"));
         }
+
+        [Test]
+        public void CreateCustom_ReturnsCorrectAuthenticationOptions()
+        {
+            var headers = new Dictionary<string, string>
+            {
+                { "X-Custom-1", "Value1" }
+            };
+
+            var result = AuthenticationOptions.CreateCustom(headers);
+
+            Assert.That(result.Type, Is.EqualTo(AuthenticationType.Custom));
+            Assert.That(result.CustomHeaders, Is.SameAs(headers));
+        }
     }
 }

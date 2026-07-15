@@ -1,5 +1,6 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using HttpClientLibrary.Models;
@@ -18,6 +19,11 @@ namespace HttpClientLibrary.Http
             DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
             WriteIndented = false
         };
+
+        /// <summary>
+        /// 為 true 時，成功回應也會保留 RawContent（預設僅在失敗時保留）。
+        /// </summary>
+        public bool IncludeRawContent { get; set; }
 
         public HttpService(HttpClient httpClient)
         {
@@ -120,6 +126,15 @@ namespace HttpClientLibrary.Http
         public async Task<ApiResponse<TResponse>> PatchAsync<TRequest, TResponse>(
             string url,
             TRequest body,
+            Dictionary<string, string>? headers = null,
+            CancellationToken cancellationToken = default)
+        {
+            return await PatchAsync<TRequest, TResponse>(url, body, null, headers, cancellationToken);
+        }
+
+        public async Task<ApiResponse<TResponse>> PatchAsync<TRequest, TResponse>(
+            string url,
+            TRequest body,
             AuthenticationOptions? authentication = null,
             Dictionary<string, string>? headers = null,
             CancellationToken cancellationToken = default)
@@ -144,27 +159,43 @@ namespace HttpClientLibrary.Http
                 var rawContent = await response.Content.ReadAsStringAsync(cancellationToken);
 
                 T? data = default;
+                string? deserializeError = null;
 
                 if (!string.IsNullOrWhiteSpace(rawContent) &&
-                    response.Content.Headers.ContentType?.MediaType?.Contains("application/json", StringComparison.OrdinalIgnoreCase) == true)
+                    IsJsonMediaType(response.Content.Headers.ContentType?.MediaType))
                 {
                     try
                     {
                         data = JsonSerializer.Deserialize<T>(rawContent, s_jsonOptions);
                     }
-                    catch (JsonException)
+                    catch (JsonException ex)
                     {
-                        // JSON 反序列化失敗，保留 data 為 default
+                        deserializeError = ex.Message;
                     }
                 }
 
+                if (deserializeError is not null)
+                {
+                    return new ApiResponse<T>
+                    {
+                        Success = false,
+                        StatusCode = (int)response.StatusCode,
+                        Message = $"JSON 反序列化失敗: {deserializeError}",
+                        Data = default,
+                        RawContent = rawContent,
+                        ErrorType = nameof(JsonException)
+                    };
+                }
+
+                var success = response.IsSuccessStatusCode;
                 return new ApiResponse<T>
                 {
-                    Success = response.IsSuccessStatusCode,
+                    Success = success,
                     StatusCode = (int)response.StatusCode,
                     Message = response.ReasonPhrase,
                     Data = data,
-                    RawContent = rawContent
+                    // 成功時預設不保留原文，降低記憶體壓力；失敗或明確要求時才保留
+                    RawContent = (!success || IncludeRawContent) ? rawContent : null
                 };
             }
             catch (HttpRequestException ex)
@@ -172,26 +203,24 @@ namespace HttpClientLibrary.Http
                 return ApiResponse<T>.CreateFailure(
                     statusCode: 0,
                     message: $"HTTP 請求失敗: {ex.Message}",
-                    errorType: "HttpRequestException"
+                    errorType: nameof(HttpRequestException)
                 );
             }
-            catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                // 呼叫端取消：遵循 .NET 慣例再拋出
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                // HttpClient 逾時通常會以 TaskCanceledException / OperationCanceledException 呈現
                 return ApiResponse<T>.CreateFailure(
                     statusCode: (int)HttpStatusCode.RequestTimeout,
                     message: "請求逾時",
-                    errorType: "TimeoutException"
+                    errorType: nameof(TimeoutException)
                 );
             }
-            catch (TaskCanceledException)
-            {
-                return ApiResponse<T>.CreateFailure(
-                    statusCode: 499,
-                    message: "請求已取消",
-                    errorType: "OperationCanceledException"
-                );
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException && ex is not StackOverflowException)
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
                 return ApiResponse<T>.CreateFailure(
                     statusCode: (int)HttpStatusCode.InternalServerError,
@@ -199,6 +228,17 @@ namespace HttpClientLibrary.Http
                     errorType: ex.GetType().Name
                 );
             }
+        }
+
+        private static bool IsJsonMediaType(string? mediaType)
+        {
+            if (string.IsNullOrWhiteSpace(mediaType))
+            {
+                return false;
+            }
+
+            return mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
+                   || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -248,20 +288,18 @@ namespace HttpClientLibrary.Http
 
                 case AuthenticationType.None:
                 default:
-                    // 不需要身份驗證
                     break;
             }
         }
 
-        private static StringContent CreateJsonContent<T>(T body)
+        private static HttpContent CreateJsonContent<T>(T body)
         {
             if (body is null)
             {
                 return new StringContent(string.Empty, Encoding.UTF8, "application/json");
             }
 
-            var json = JsonSerializer.Serialize(body, s_jsonOptions);
-            return new StringContent(json, Encoding.UTF8, "application/json");
+            return JsonContent.Create(body, options: s_jsonOptions);
         }
 
         private static void AddHeaders(

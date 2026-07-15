@@ -252,6 +252,15 @@ namespace HttpClientLibrary.Http
             CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// 執行 PATCH 請求（不含身份驗證）
+        /// </summary>
+        Task<ApiResponse<TResponse>> PatchAsync<TRequest, TResponse>(
+            string url,
+            TRequest body,
+            Dictionary<string, string>? headers = null,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// 執行 PATCH 請求（含身份驗證）
         /// <example>
         /// <code>

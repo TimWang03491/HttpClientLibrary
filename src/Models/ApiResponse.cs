@@ -8,6 +8,11 @@
         public T? Data { get; set; }
         public string? RawContent { get; set; }
 
+        /// <summary>
+        /// 錯誤類型名稱（例如 HttpRequestException、JsonException、TimeoutException）
+        /// </summary>
+        public string? ErrorType { get; set; }
+
         public static ApiResponse<T> CreateFailure(int statusCode, string message, string errorType)
         {
             return new ApiResponse<T>
@@ -16,7 +21,8 @@
                 StatusCode = statusCode,
                 Message = message,
                 Data = default,
-                RawContent = null
+                RawContent = null,
+                ErrorType = errorType
             };
         }
     }

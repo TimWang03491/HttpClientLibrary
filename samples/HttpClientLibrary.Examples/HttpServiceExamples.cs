@@ -4,7 +4,7 @@ using HttpClientLibrary.Models;
 namespace HttpClientLibrary.Examples
 {
     /// <summary>
-    /// HttpService 使用範例集合
+    /// HttpService 使用範例集合（示範專案，非正式公開 API）
     /// </summary>
     public class HttpServiceExamples
     {
@@ -69,7 +69,7 @@ namespace HttpClientLibrary.Examples
 
             if (response.Success && response.Data != null)
             {
-                Console.WriteLine($"找到 {response.Data.Length} 個產品");
+                Console.WriteLine($"取得 {response.Data.Length} 個產品");
             }
         }
 
@@ -207,7 +207,7 @@ namespace HttpClientLibrary.Examples
         }
 
         /// <summary>
-        /// 範例 10: 使用 CancellationToken
+        /// 範例 10: 使用 CancellationToken（取消時會拋出 OperationCanceledException）
         /// </summary>
         public async Task Example10_WithCancellationTokenAsync()
         {
@@ -246,6 +246,7 @@ namespace HttpClientLibrary.Examples
             if (!response.Success)
             {
                 Console.WriteLine($"狀態碼: {response.StatusCode}");
+                Console.WriteLine($"錯誤類型: {response.ErrorType}");
                 Console.WriteLine($"錯誤訊息: {response.Message}");
                 Console.WriteLine($"原始回應: {response.RawContent}");
             }

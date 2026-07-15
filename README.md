@@ -7,8 +7,18 @@
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
-// 註冊 HttpService 
+// 方式一：標準 typed client
 builder.Services.AddHttpClient<IHttpService, HttpService>();
+
+// 方式二：便利擴充（可設定 BaseAddress / Timeout）
+builder.Services.AddCommonHttpClient(http =>
+{
+    http.ConfigureHttpClient(client =>
+    {
+        client.BaseAddress = new Uri("https://api.example.com/");
+        client.Timeout = TimeSpan.FromSeconds(30);
+    });
+});
 
 var app = builder.Build();
 ```
@@ -29,7 +39,7 @@ public class UserService
 
     public async Task<User?> GetUserAsync(int id)
     {
-        var response = await _httpService.GetAsync<User>(\$"https://api.example.com/users/{id}");
+        var response = await _httpService.GetAsync<User>($"https://api.example.com/users/{id}");
         return response.Success ? response.Data : null;
     }
 }
@@ -70,6 +80,15 @@ var auth = AuthenticationOptions.CreateBasic("username", "password");
 var response = await _httpService.PostAsync<object, LoginResponse>("https://api.example.com/login", new { Email = "user@example.com" }, authentication: auth);
 ```
 
+### 自訂標頭
+
+```csharp
+var auth = AuthenticationOptions.CreateCustom(new Dictionary<string, string>
+{
+    { "X-Custom-Auth", "value" }
+});
+```
+
 ## 4. 進階功能
 
 ### 自訂 Headers
@@ -85,9 +104,27 @@ var response = await _httpService.GetAsync<User>("https://api.example.com/users/
 
 ### 使用 CancellationToken
 
+取消時會拋出 `OperationCanceledException`（符合 .NET 慣例）：
+
 ```csharp
 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-var response = await _httpService.GetAsync<User[]>("https://api.example.com/users", cancellationToken: cts.Token);
+try
+{
+    var response = await _httpService.GetAsync<User[]>("https://api.example.com/users", cancellationToken: cts.Token);
+}
+catch (OperationCanceledException)
+{
+    // 請求已取消
+}
+```
+
+### 保留成功回應的原文
+
+預設僅在失敗時填入 `RawContent`。若成功也需要原文：
+
+```csharp
+// 若注入的是 HttpService 實體
+((HttpService)_httpService).IncludeRawContent = true;
 ```
 
 ## 5. 錯誤處理
@@ -97,15 +134,18 @@ var response = await _httpService.GetAsync<User>("https://api.example.com/users/
 
 if (response.Success)
 {
-    Console.WriteLine(\$"使用者: {response.Data?.Name}");
+    Console.WriteLine($"使用者: {response.Data?.Name}");
 }
 else 
 { 
-    Console.WriteLine(\$"錯誤 ({response.StatusCode}): {response.Message}");
-    Console.WriteLine(\$"原始回應: {response.RawContent}");
+    Console.WriteLine($"錯誤 ({response.StatusCode}): {response.Message}");
+    Console.WriteLine($"錯誤類型: {response.ErrorType}");
+    Console.WriteLine($"原始回應: {response.RawContent}");
 }
 ```
 
+常見 `ErrorType`：`HttpRequestException`、`TimeoutException`、`JsonException`。
+
 ## 6. 完整範例
 
-查看 `src/Examples/HttpServiceExamples.cs` 檔案以獲取更多詳細範例。
+查看 `samples/HttpClientLibrary.Examples/HttpServiceExamples.cs` 以獲取更多詳細範例。

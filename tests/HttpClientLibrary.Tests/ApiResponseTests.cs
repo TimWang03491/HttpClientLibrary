@@ -22,6 +22,7 @@ namespace HttpClientLibrary.Tests
             Assert.That(result.Success, Is.False);
             Assert.That(result.StatusCode, Is.EqualTo(statusCode));
             Assert.That(result.Message, Is.EqualTo(message));
+            Assert.That(result.ErrorType, Is.EqualTo(errorType));
             Assert.That(result.Data, Is.Null);
             Assert.That(result.RawContent, Is.Null);
         }
@@ -36,7 +37,8 @@ namespace HttpClientLibrary.Tests
                 StatusCode = 200,
                 Message = "OK",
                 Data = "Test data",
-                RawContent = "{\"data\":\"Test data\"}"
+                RawContent = "{\"data\":\"Test data\"}",
+                ErrorType = null
             };
 
             // Assert
@@ -45,6 +47,7 @@ namespace HttpClientLibrary.Tests
             Assert.That(response.Message, Is.EqualTo("OK"));
             Assert.That(response.Data, Is.EqualTo("Test data"));
             Assert.That(response.RawContent, Is.EqualTo("{\"data\":\"Test data\"}"));
+            Assert.That(response.ErrorType, Is.Null);
         }
 
         [Test]

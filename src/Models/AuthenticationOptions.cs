@@ -79,5 +79,17 @@ namespace HttpClientLibrary.Models
                 ApiKeyHeaderName = headerName
             };
         }
+
+        /// <summary>
+        /// 建立自訂標頭身份驗證
+        /// </summary>
+        public static AuthenticationOptions CreateCustom(Dictionary<string, string> customHeaders)
+        {
+            return new AuthenticationOptions
+            {
+                Type = AuthenticationType.Custom,
+                CustomHeaders = customHeaders
+            };
+        }
     }
 }
